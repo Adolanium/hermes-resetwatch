@@ -192,6 +192,42 @@ class CredentialHelperTests(unittest.TestCase):
         ):
             self.assertIn(phrase, text)
 
+    def test_commandcode_key_prefers_the_hermes_pool(self):
+        pools = {
+            "commandcode": [
+                {"id": "dead", "access_token": "dead-key", "last_status": "dead", "priority": 0},
+                {"id": "second", "access_token": "second-key", "priority": 2},
+                {"id": "first", "access_token": "pool-key", "priority": 1},
+            ],
+        }
+        auth = install_module(
+            "hermes_cli.auth",
+            read_credential_pool=lambda provider_id=None: list(pools.get(provider_id, [])),
+        )
+        package = install_module("hermes_cli", auth=auth)
+        for source, probe in probes():
+            with self.subTest(source=source):
+                with patch.dict(sys.modules, {"hermes_cli": package, "hermes_cli.auth": auth}), \
+                     patch.object(probe, "_hermes_env_value", return_value="env-key"):
+                    self.assertEqual(probe._commandcode_api_key(), "pool-key")
+
+                # The commandcode-anthropic provider shares the key.
+                anthropic_only = install_module(
+                    "hermes_cli.auth",
+                    read_credential_pool=lambda provider_id=None: (
+                        [{"access_token": "anthropic-pool-key"}] if provider_id == "commandcode-anthropic" else []
+                    ),
+                )
+                anthropic_pkg = install_module("hermes_cli", auth=anthropic_only)
+                with patch.dict(sys.modules, {"hermes_cli": anthropic_pkg, "hermes_cli.auth": anthropic_only}), \
+                     patch.object(probe, "_hermes_env_value", return_value=None):
+                    self.assertEqual(probe._commandcode_api_key(), "anthropic-pool-key")
+
+                # No pool helper: fall back to Hermes env, never auth.json.
+                with patch.dict(sys.modules, {"hermes_cli": None, "hermes_cli.auth": None}), \
+                     patch.object(probe, "_hermes_env_value", return_value="env-key"):
+                    self.assertEqual(probe._commandcode_api_key(), "env-key")
+
 
 if __name__ == "__main__":
     unittest.main()

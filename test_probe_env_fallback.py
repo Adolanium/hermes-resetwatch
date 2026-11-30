@@ -1,8 +1,11 @@
 """Provider key fallbacks: secret-source caches and container env files.
 
-Shell children can run with provider credentials scrubbed, so the probe reads
-secret-source plugin caches and the Docker image's container env files when
-the real environment and .env have nothing.
+Shell children can run with provider credentials scrubbed, so the standalone
+probe reads secret-source plugin caches and the Docker image's container env
+files when the real environment and .env have nothing. The catalog build does
+not (catalog rule 11: no direct credential-store reads), so these fallbacks are
+tested on the standalone probe only, and the catalog build is checked for their
+absence.
 """
 import importlib.util
 import hashlib
@@ -23,8 +26,15 @@ from unittest.mock import patch
 NAME = "OPENROUTER_API_KEY"
 
 
+def load_probe(source):
+    spec = importlib.util.spec_from_file_location("env_fallback_probe", Path(__file__).parent / source)
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    return probe
+
+
 def probes():
-    for source in ("probe.py", "catalog/desktop/probe.py"):
+    for source in ("probe.py",):
         spec = importlib.util.spec_from_file_location("env_fallback_probe", Path(__file__).parent / source)
         probe = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(probe)
@@ -330,7 +340,7 @@ class ScrubbedProbeIntegrationTests(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for source in ("probe.py", "catalog/desktop/probe.py"):
+            for source in ("probe.py",):
                 with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
                     home = Path(tmp)
                     for name in ("alpha", "beta"):
@@ -359,11 +369,27 @@ class ScrubbedProbeIntegrationTests(unittest.TestCase):
                         self.assertNotIn("alpha-key", result.stdout + result.stderr)
                         self.assertNotIn("beta-key", result.stdout + result.stderr)
                     self.assertEqual({path: path.read_bytes() for path in before}, before)
-            self.assertEqual(requests, ["Bearer alpha-key", "Bearer beta-key", "Bearer alpha-key"] * 2)
+            self.assertEqual(requests, ["Bearer alpha-key", "Bearer beta-key", "Bearer alpha-key"])
         finally:
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
+
+
+class CatalogSkipsCredentialStoresTests(unittest.TestCase):
+    def test_catalog_probe_never_opens_secret_caches_or_container_env(self):
+        probe = load_probe("catalog/desktop/probe.py")
+        text = (Path(__file__).parent / "catalog/desktop/probe.py").read_text(encoding="utf-8")
+        self.assertNotIn("vaultwarden_cache", text)
+        self.assertNotIn("s6/container_environment", text)
+        self.assertFalse(hasattr(probe, "_S6_ENV_DIR"))
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            write_secret_cache(home, "sk-from-cache")
+            with patch.dict(os.environ, {}, clear=True),                  patch.object(probe, "_hermes_homes", return_value=[home]),                  patch.object(probe, "_hermes_dotenv_value", return_value=None):
+                self.assertIsNone(probe._secret_source_env_value(NAME))
+                self.assertIsNone(probe._container_env_file_value(NAME))
+                self.assertIsNone(probe._hermes_env_value(NAME))
 
 
 if __name__ == "__main__":
