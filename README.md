@@ -89,7 +89,7 @@ Live cards fill on their own when that login is already on the machine:
 - **Novita:** `NOVITA_API_KEY` in Hermes env (dollar balance)
 - **DeepInfra:** `DEEPINFRA_API_KEY` in Hermes env (prepaid balance)
 - **AI Gateway:** `AI_GATEWAY_API_KEY` in Hermes env (Vercel credits)
-- **Command Code:** `COMMANDCODE_API_KEY` in Hermes env, or the `cmd` CLI login (credits, 5-hour / weekly windows, plan, and this period's spend)
+- **Command Code:** the key from `hermes auth add commandcode`, `COMMANDCODE_API_KEY` in Hermes env, or the `cmd` CLI login (credits, 5-hour / weekly windows, plan, and this period's spend)
 - **GitHub Copilot:** a GitHub login already on this machine. `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `GITHUB_TOKEN` in the process environment, the Copilot editor, or `gh auth login`. The card shows the plan, how much of the included allowance is used, and when it resets. Included usage is labeled AI credits on current plans and premium requests on older ones. Extra paid usage, when there is any, is its own row. A seat managed by an organization shows the credits you used, or that the allowance is managed there. A classic `ghp_` token is not used.
 
 Gemini, Perplexity, and anything else can be a manual clock. Type the percent left and the reset time.
@@ -124,7 +124,7 @@ Your Hermes Desktop  →  gateway RPCs and probe.py  →  the same usage APIs th
 - **Gateway accounts.** If Hermes has `account.usage`, that RPC fills Claude, Codex, OpenRouter, and any other providers it already knows.
 - **Stock Hermes.** `probe.py` fills the rest through `shell.exec`. Claude and Codex also use the saved Hermes logins (read only) and show one labelled card set per account. [How those logins are read](docs/credentials.md).
 - **CLI fallback.** If Hermes OAuth is missing, Claude Code (`~/.claude`) and Codex CLI (`~/.codex`) fill those cards. Cursor, Kimi, Grok, and GLM come from those apps first.
-- **Env keys.** If Kimi or GLM CLI login is missing, Hermes env keys fill the same cards. DeepSeek, OpenCode Go, Ollama Cloud, MiniMax, Novita, DeepInfra, and AI Gateway always use Hermes env (process env or `$HERMES_HOME/.env`). Command Code uses Hermes env first, then `~/.commandcode/auth.json`.
+- **Env keys.** If Kimi or GLM CLI login is missing, Hermes env keys fill the same cards. DeepSeek, OpenCode Go, Ollama Cloud, MiniMax, Novita, DeepInfra, and AI Gateway always use Hermes env (process env or `$HERMES_HOME/.env`). Command Code uses the Hermes credential pool first, then Hermes env, then `~/.commandcode/auth.json`.
 - **GitHub Copilot.** Included usage and the reset time come from GitHub's Copilot account call, `copilot_internal/user`. That endpoint is not in GitHub's published REST docs, so the numbers are best-effort and can change. The probe does not read Hermes `.env` or `auth.json` for this login. [How the login is found](docs/copilot.md).
 - **Codex status.** Each Codex account shows Available, Limit reached, Sign in again, Expired not checked, or Unknown, and how long ago that check ran. When a reset time has already passed, the row says the reset passed and is waiting for the next check. In the standalone install, Sign in again and Expired rows can renew that one login after you confirm the masked name. The catalog install has no Renew button. [How the check works](docs/codex-status.md).
 - **Last resort.** Older `/usage` output is still parsed when a session is focused.

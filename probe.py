@@ -9,8 +9,9 @@ fall back to Hermes env. DeepSeek (DEEPSEEK_API_KEY), OpenCode Go
 (OPENCODE_GO_API_KEY), Ollama Cloud (OLLAMA_API_KEY), MiniMax
 (MINIMAX_API_KEY), Novita (NOVITA_API_KEY), DeepInfra
 (DEEPINFRA_API_KEY), and Vercel AI Gateway (AI_GATEWAY_API_KEY) always
-use Hermes env. Command Code uses COMMANDCODE_API_KEY from Hermes env,
-or the `cmd` CLI login in ~/.commandcode/auth.json. GitHub Copilot asks
+use Hermes env. Command Code uses the Hermes credential pool, then
+COMMANDCODE_API_KEY from Hermes env, then the `cmd` CLI login in
+~/.commandcode/auth.json. GitHub Copilot asks
 Hermes get_secret when that helper imports, otherwise the process
 environment, then the Copilot editor's apps.json / hosts.json, then
 `gh auth token`. It does not open Hermes .env or auth.json, and it does
@@ -3758,9 +3759,32 @@ def _commandcode_auth_path() -> Path:
     return root / "auth.json"
 
 
+# Both Hermes Command Code providers share COMMANDCODE_API_KEY, so either pool holds the key.
+COMMANDCODE_POOL_PROVIDERS = ("commandcode", "commandcode-anthropic")
+
+
+def _commandcode_pool_key() -> Optional[str]:
+    """Key from `hermes auth add commandcode`, read through Hermes's pool helper."""
+    for provider in COMMANDCODE_POOL_PROVIDERS:
+        rows = [
+            row for row in _pool_entries(provider)
+            if str(row.get("last_status") or "").strip().lower() != "dead"
+        ]
+        rows.sort(key=lambda row: row.get("priority") if isinstance(row.get("priority"), int) else 0)
+        for row in rows:
+            token = str(row.get("access_token") or "").strip()
+            if token:
+                return token
+    return None
+
+
 def _commandcode_api_key() -> Optional[str]:
-    # Hermes' own Command Code provider uses COMMANDCODE_API_KEY. Accept the
-    # underscored spelling too, then fall back to the `cmd` CLI login file.
+    # Hermes resolves a pooled provider from its credential pool first, so the
+    # card does too. Then COMMANDCODE_API_KEY (and the underscored spelling),
+    # then the `cmd` CLI login file.
+    pooled = _commandcode_pool_key()
+    if pooled:
+        return pooled
     for name in ("COMMANDCODE_API_KEY", "COMMAND_CODE_API_KEY"):
         value = _hermes_env_value(name)
         if value:

@@ -3426,9 +3426,32 @@ def _commandcode_auth_path() -> Path:
     return root / "auth.json"
 
 
+# Both Hermes Command Code providers share COMMANDCODE_API_KEY, so either pool holds the key.
+COMMANDCODE_POOL_PROVIDERS = ("commandcode", "commandcode-anthropic")
+
+
+def _commandcode_pool_key() -> Optional[str]:
+    """Key from `hermes auth add commandcode`, read through Hermes's pool helper."""
+    for provider in COMMANDCODE_POOL_PROVIDERS:
+        rows = [
+            row for row in _pool_entries(provider)
+            if str(row.get("last_status") or "").strip().lower() != "dead"
+        ]
+        rows.sort(key=lambda row: row.get("priority") if isinstance(row.get("priority"), int) else 0)
+        for row in rows:
+            token = str(row.get("access_token") or "").strip()
+            if token:
+                return token
+    return None
+
+
 def _commandcode_api_key() -> Optional[str]:
-    # Hermes' own Command Code provider uses COMMANDCODE_API_KEY. Accept the
-    # underscored spelling too, then fall back to the `cmd` CLI login file.
+    # Hermes resolves a pooled provider from its credential pool first, so the
+    # card does too. Then COMMANDCODE_API_KEY (and the underscored spelling),
+    # then the `cmd` CLI login file.
+    pooled = _commandcode_pool_key()
+    if pooled:
+        return pooled
     for name in ("COMMANDCODE_API_KEY", "COMMAND_CODE_API_KEY"):
         value = _hermes_env_value(name)
         if value:
