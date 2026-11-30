@@ -22,9 +22,10 @@ def readonly_probe(source):
     constants = {
         "CREDENTIAL_WRITE_GRACE_SECONDS", "_refresh_writes", "_refresh_writes_lock",
         "_refreshed_vendors", "KIMI_CODE_CLIENT_ID", "KIMI_CODE_OAUTH_TOKEN_URL",
-        "GROK_OAUTH_TOKEN_URL", "GROK_OAUTH_CLIENT_ID",
+        "GROK_OAUTH_TOKEN_URL", "GROK_OAUTH_CLIENT_ID", "_S6_ENV_DIR",
     }
     found = set()
+    found_env = set()
     for node in tree.body:
         original = "".join(lines[node.lineno - 1:node.end_lineno])
         replacement = None
@@ -39,6 +40,14 @@ def readonly_probe(source):
                 body = body[:body.index('    if not allow_refresh:')] + '    return None\n'
                 annotation = 'Optional[str]' if name == '_kimi_code_access_token' else 'Optional[tuple[str, str]]'
                 replacement = f'def {name}(*, previous: Optional[str] = None) -> {annotation}:\n    """Read an existing access token without exchanging or saving credentials."""\n' + body
+            elif name == "_secret_source_env_value":
+                # Catalog rule 11: no direct read of a secret source's cache (Vaultwarden snapshot).
+                replacement = 'def _secret_source_env_value(name: str) -> Optional[str]:\n    """Catalog installs do not open secret-source caches; keys come through Hermes."""\n    return None\n'
+                found_env.add(name)
+            elif name == "_container_env_file_value":
+                # Catalog rule 11: no direct read of container env files.
+                replacement = 'def _container_env_file_value(name: str) -> Optional[str]:\n    """Catalog installs do not open container env files; keys come through Hermes."""\n    return None\n'
+                found_env.add(name)
             elif name == "_cursor_cli_json":
                 replacement = 'def _cursor_cli_json(args: list[str]) -> Optional[dict]:\n    """Do not launch a CLI that may refresh its login as a side effect."""\n    return None\n'
             elif name in ("_fetch_kimi_cli_usage", "_fetch_grok_account_usage"):
@@ -67,6 +76,8 @@ def readonly_probe(source):
                 )
         if replacement is not None:
             edits.append((node.lineno - 1, node.end_lineno, replacement))
+    if found_env != {"_secret_source_env_value", "_container_env_file_value"}:
+        raise ValueError("Env fallbacks changed; review catalog credential reads: " + repr(found_env))
     if found != removed:
         raise ValueError("Credential helpers changed; review read-only packaging: " + repr(removed - found))
     for start, end, replacement in reversed(edits):
@@ -76,6 +87,7 @@ def readonly_probe(source):
     result = result.replace('import threading\n', '')
     result = result.replace('# Credential write grace: wait briefly before os._exit so a finishing\n# Kimi/Grok refresh can land on disk.\n', '')
     result = result.replace('# Vendors whose login file this run rewrote after a token refresh. Their\n# cards carry a note so a later CLI sign-out is not a mystery.\n', '')
+    result = result.replace('# The official Hermes Docker image keeps container env vars as bare files\n# under this directory (s6-overlay).\n', '')
     result = re.sub(r'\n{4,}', '\n\n\n', result)
     # Replace the standalone contract so the shipped documentation is accurate.
     end = result.index('"""', 3) + 3
@@ -83,8 +95,8 @@ def readonly_probe(source):
 
 Reads existing CLI and Hermes access tokens (through Hermes's read-only
 credential helpers) and calls vendor usage APIs. Never exchanges refresh
-tokens, never writes login files, and never opens Hermes credential files
-directly. Expired Kimi/Grok credentials produce an error asking the user to sign in with the vendor CLI. Cursor CLI commands and
+tokens, never writes login files, and never opens Hermes credential files,
+secret-source caches or container env files directly. Expired Kimi/Grok credentials produce an error asking the user to sign in with the vendor CLI. Cursor CLI commands and
 refreshing Hermes OAuth resolvers are not invoked. Result/rate-limit caches
 under $HERMES_HOME/cache/resetwatch may be written. No tokens on stdout.
 
@@ -92,7 +104,8 @@ Private vendor APIs are best-effort and may change without notice.
 """''' + result[end:]
     for forbidden in (*removed, *constants, 'allow_refresh', 'resolve_anthropic_token', 'grant_type',
                       '_fetch_portal_account', 'get_nous_portal_account_info', 'resolve_nous_access_token',
-                      '.anthropic_oauth.json', '_read_env_file_value', '_read_auth_store', '_pool_rows_from_saved_store'):
+                      '.anthropic_oauth.json', '_read_env_file_value', '_read_auth_store', '_pool_rows_from_saved_store',
+                      'vaultwarden_cache', '_S6_ENV_DIR', 's6/container_environment'):
         if forbidden in result:
             raise ValueError("Read-only probe contains forbidden code: " + forbidden)
     parsed = ast.parse(result)

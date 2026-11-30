@@ -279,7 +279,12 @@ console.log(output);
 
 ### Credentials in scrubbed shell environments
 
-When Hermes removes provider keys from shell children, Resetwatch can read the
+These two fallbacks are in the standalone install only. Catalog installs follow
+catalog rule 11 and never open a secret-source cache or container env file, so
+there a key has to reach Resetwatch through Hermes: the process environment or
+the profile's `.env`, read with Hermes's `secret_scope` helper.
+
+When Hermes removes provider keys from shell children, standalone Resetwatch can read the
 selected profile's Vaultwarden cache without running `bw` or changing credentials.
 This fallback requires `secrets.vaultwarden.enabled`, a positive cache TTL, and a
 cache key matching the configured vault item, login-field mappings, and current
