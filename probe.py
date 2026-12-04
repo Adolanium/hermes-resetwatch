@@ -1891,10 +1891,19 @@ def _claude_code_access_token() -> Optional[str]:
 def infer_claude_plan_name(profile: Optional[dict] = None, usage_payload: Optional[dict] = None) -> Optional[str]:
     profile = profile or {}
     usage_payload = usage_payload or {}
-    org = profile.get("organization") if isinstance(profile.get("organization"), dict) else {}
+    org = profile.get("organization")
+    if not isinstance(org, dict):
+        org = {}
     account = profile.get("account") if isinstance(profile.get("account"), dict) else {}
     tier = str(org.get("rate_limit_tier") or "").strip().lower()
     org_type = str(org.get("organization_type") or "").strip().lower()
+    display = org.get("plan_display_label")
+    if isinstance(display, str):
+        display = display.strip()
+        if display.lower().endswith(" plan"):
+            display = display[:-5].strip()
+        if display and len(display) <= 40 and display.isprintable():
+            return display
     if "max_20x" in tier or tier.endswith("_20x"):
         return "Max 20x"
     if "max_5x" in tier or tier.endswith("_5x"):
@@ -2105,6 +2114,32 @@ def _fetch_claude_usage(
             continue
         used = max(0.0, min(100.0, float(util)))
         windows.append(_win(label, used, _parse_dt(window.get("resets_at"))))
+    # Newer model-specific weekly limits are not mirrored in seven_day_*.
+    seen_labels = {window["label"].lower() for window in windows}
+    limits = payload.get("limits")
+    if isinstance(limits, list):
+        for limit in limits:
+            if not isinstance(limit, dict) or limit.get("kind") != "weekly_scoped":
+                continue
+            scope_obj = limit.get("scope")
+            if not isinstance(scope_obj, dict):
+                continue
+            model_obj = scope_obj.get("model")
+            if not isinstance(model_obj, dict):
+                continue
+            model_name = model_obj.get("display_name")
+            if not isinstance(model_name, str):
+                continue
+            model_name = re.sub(r"[^\w .+-]", "", " ".join(model_name.split()))[:24].strip()
+            pct = limit.get("percent_precise", limit.get("percent"))
+            if not model_name or not isinstance(pct, (int, float)) or isinstance(pct, bool) or not math.isfinite(pct):
+                continue
+            label = f"{model_name} week"
+            if label.lower() in seen_labels:
+                continue
+            seen_labels.add(label.lower())
+            used = max(0.0, min(100.0, float(pct)))
+            windows.append(_win(label, used, _parse_dt(limit.get("resets_at"))))
     details: list[str] = []
     extra = payload.get("extra_usage") if isinstance(payload.get("extra_usage"), dict) else {}
     if extra.get("is_enabled"):
