@@ -1,6 +1,6 @@
 {
   "name": "hermes-resetwatch",
-  "version": "0.2.22",
+  "version": "0.2.32",
   "description": "Track subscription quotas and reset times in Hermes Desktop.",
   "requires_hermes": ">=0.21.6",
   "updater": "shared",
