@@ -107,6 +107,8 @@ test('quota mode persists through registration and updates the header without fe
   }
   const findSelector = tree => {
     if (!tree || typeof tree !== 'object') return null
+    // HeaderSelect renders a native <select> when the SDK has no Select, as in this harness.
+    if (tree.type?.name === 'HeaderSelect') tree = tree.type(tree.props)
     if (tree.props?.['aria-label'] === 'Quota display mode') return tree
     for (const child of [tree.props?.children].flat(Infinity)) {
       const match = findSelector(child)
@@ -141,6 +143,8 @@ test('status bar window persists and lists the labels on screen', () => {
   }
   const findChipWindow = tree => {
     if (!tree || typeof tree !== 'object') return null
+    // HeaderSelect renders a native <select> when the SDK has no Select, as in this harness.
+    if (tree.type?.name === 'HeaderSelect') tree = tree.type(tree.props)
     if (tree.props?.['aria-label'] === 'Status bar window') return tree
     for (const child of [tree.props?.children].flat(Infinity)) {
       const match = findChipWindow(child)

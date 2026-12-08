@@ -40,6 +40,12 @@ const {
   PopoverContent,
   PopoverTrigger,
   Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   haptic,
   usePluginI18n
 } = sdk
@@ -485,6 +491,32 @@ const ZH_HANT = {
 }
 
 const LOCALES = { en: EN, zh: ZH, 'zh-hant': ZH_HANT }
+
+// The redesigned shell says agents, chats and machines where classic says
+// profiles, sessions and gateways. Desktop merges this over LOCALES there only.
+const REDESIGN = {
+  en: {
+    page: {
+      gateway: state => `machine ${state}`,
+      gatewayChecked: (state, time) => `machine ${state} · checked ${time}`
+    },
+    providers: {
+      hint: 'Choose which providers to fetch and show. Move providers to set their card order. Saved for this Desktop installation across agents. An in-progress refresh may finish.'
+    },
+    popup: {
+      unknownProfile: 'Unknown agent'
+    },
+    errors: {
+      noOwner: 'Could not find the agent of the focused chat',
+      noRoute: profile => `No Desktop route for agent ${profile}`,
+      badProfile: 'Invalid Hermes agent name',
+      noHttpx: 'Found Python without httpx on this machine. Could not use the Hermes backend runtime, backend HERMES_PYTHON/VIRTUAL_ENV, or home/PATH interpreters.',
+      noProbe: 'probe.py not found in the standalone or combined-package installation on this machine',
+      noPython: 'No working Python found on this machine to start probe.py (checked backend HERMES_PYTHON and home/PATH interpreters)',
+      shellNeedsSession: 'shell.exec refused: this Hermes runs probe.py only for a focused local chat. Open a chat, then refresh.'
+    }
+  }
+}
 
 let i18n = null
 
@@ -1750,6 +1782,52 @@ async function fetchLiveCards(sessionId, opts, connectionId, profile) {
   return { cards: arrangeProviderCards(unique, { disabled }), errors, hadSession: Boolean(sid), haveAccountRpc, checkedAt, observedAt }
 }
 
+// Radix Select items cannot carry an empty value, so '' travels as this token.
+const EMPTY_SELECT_VALUE = '__resetwatch_default__'
+
+// The app's own Select where the SDK has it, so the header and the popup read like
+// the rest of Desktop in both shells; a native <select> on older builds.
+function HeaderSelect({ label, value, onChange, options }) {
+  if (Select && SelectTrigger && SelectContent && SelectItem && SelectValue) {
+    const encode = item => item === '' ? EMPTY_SELECT_VALUE : item
+    return jsxs(Select, {
+      value: encode(value),
+      onValueChange: next => onChange(next === EMPTY_SELECT_VALUE ? '' : next),
+      children: [
+        jsx(SelectTrigger, { size: 'xs', 'aria-label': label, title: label,
+          style: { width: 'auto', flex: 'none', minWidth: 0 }, children: jsx(SelectValue, {}) }),
+        jsx(SelectContent, { children: options.map(option =>
+          jsx(SelectItem, { value: encode(option.value), children: option.label }, encode(option.value))) })
+      ]
+    })
+  }
+  return jsx('select', {
+    'aria-label': label,
+    value,
+    onChange: event => onChange(event.target.value),
+    style: {
+      fontSize: '0.75rem',
+      color: text.primary,
+      background: 'var(--ui-bg-primary)',
+      border: '1px solid var(--ui-stroke-secondary)',
+      borderRadius: 4,
+      padding: '2px 6px'
+    },
+    children: options.map(option => jsx('option', { value: option.value, children: option.label }, option.value))
+  })
+}
+
+// The page header's actions sit beside the app's Select, so they use the app's Button.
+function HeaderButton({ onClick, children, active, title, disabled }) {
+  if (!Button) return jsx(SmallButton, { onClick, children, active, title, disabled })
+  return jsx(Button, {
+    type: 'button', size: 'sm', variant: active ? 'secondary' : 'outline',
+    title, disabled: !!disabled, onClick,
+    ...(active === undefined ? {} : { 'aria-pressed': !!active }),
+    children
+  })
+}
+
 function SmallButton({ onClick, children, active, title, disabled }) {
   return jsx('button', {
     type: 'button',
@@ -1757,6 +1835,7 @@ function SmallButton({ onClick, children, active, title, disabled }) {
     disabled: !!disabled,
     onClick,
     style: {
+      whiteSpace: 'nowrap',
       fontSize: '0.6875rem',
       padding: '2px 8px',
       border: `1px solid ${active ? 'var(--ui-accent)' : 'var(--ui-stroke-secondary)'}`,
@@ -2412,63 +2491,54 @@ function PluginPageContent() {
       jsxs('div', {
         style: {
           display: 'flex',
-          alignItems: 'baseline',
-          gap: 10,
-          padding: '10px 16px 6px',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 10,
+          rowGap: 6,
+          padding: '10px 16px 8px',
           borderBottom: '1px solid var(--ui-stroke-secondary)'
         },
         children: [
-          jsx('h1', { style: { fontSize: '1rem', fontWeight: 600, color: text.primary, margin: 0 }, children: t('name') }),
-          jsx('span', {
-            style: { color: text.tertiary, fontSize: '0.75rem' },
-            children: t(displayMode === 'used' ? 'page.subtitleUsed' : 'page.subtitleLeft')
-          }),
-          Badge ? jsx(Badge, { variant: 'muted', children: VERSION }) : null,
           jsxs('div', {
-            style: { marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' },
+            style: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10, rowGap: 2, minWidth: 0, flex: '0 1 auto' },
             children: [
-              jsxs('select', {
-                'aria-label': t('page.displayMode'),
+              jsx('h1', { style: { fontSize: '1rem', fontWeight: 600, color: text.primary, margin: 0, whiteSpace: 'nowrap' }, children: t('name') }),
+              jsx('span', {
+                style: { color: text.tertiary, fontSize: '0.75rem', minWidth: 0 },
+                children: t(displayMode === 'used' ? 'page.subtitleUsed' : 'page.subtitleLeft')
+              }),
+              Badge ? jsx(Badge, { variant: 'muted', children: VERSION }) : null
+            ]
+          }),
+          jsxs('div', {
+            style: { marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 6, alignItems: 'center', minWidth: 0 },
+            children: [
+              jsx(HeaderSelect, {
+                label: t('page.displayMode'),
                 value: displayMode,
-                onChange: event => saveDisplayMode(event.target.value),
-                style: {
-                  fontSize: '0.75rem',
-                  color: text.primary,
-                  background: 'var(--ui-bg-primary)',
-                  border: '1px solid var(--ui-stroke-secondary)',
-                  borderRadius: 4,
-                  padding: '2px 6px'
-                },
-                children: [
-                  jsx('option', { value: 'remaining', children: t('mode.remaining') }),
-                  jsx('option', { value: 'used', children: t('mode.used') })
+                onChange: saveDisplayMode,
+                options: [
+                  { value: 'remaining', label: t('mode.remaining') },
+                  { value: 'used', label: t('mode.used') }
                 ]
               }),
-              jsxs('select', {
-                'aria-label': t('page.chipWindow'),
+              jsx(HeaderSelect, {
+                label: t('page.chipWindow'),
                 value: chipChoices.value,
-                onChange: event => saveChipWindow(event.target.value),
-                style: {
-                  fontSize: '0.75rem',
-                  color: text.primary,
-                  background: 'var(--ui-bg-primary)',
-                  border: '1px solid var(--ui-stroke-secondary)',
-                  borderRadius: 4,
-                  padding: '2px 6px'
-                },
-                children: [
-                  jsx('option', { value: '', children: t('chip.least') }),
-                  ...chipChoices.choices.map(label => jsx('option', { value: label, children: label }, label))
+                onChange: saveChipWindow,
+                options: [
+                  { value: '', label: t('chip.least') },
+                  ...chipChoices.choices.map(label => ({ value: label, label }))
                 ]
               }),
               jsx('span', {
-                style: { fontSize: '0.6875rem', color: text.tertiary },
+                style: { fontSize: '0.6875rem', color: text.tertiary, whiteSpace: 'nowrap' },
                 children: Number.isFinite(observedTime(payload))
                   ? t('page.gatewayChecked', gateway || 'idle', checkedTime(observedTime(payload), nowMs))
                   : t('page.gateway', gateway || 'idle')
               }),
               quickUsageSupported
-                ? jsx(SmallButton, {
+                ? jsx(HeaderButton, {
                   active: quickUsage,
                   title: t(quickUsage ? 'page.statusBarRemove' : 'page.statusBarAdd'),
                   onClick: () => {
@@ -2478,7 +2548,7 @@ function PluginPageContent() {
                   children: t('page.statusBar')
                 })
                 : null,
-              jsx(SmallButton, {
+              jsx(HeaderButton, {
                 disabled: !!live.isFetching || coolingDown,
                 title: t(coolingDown ? 'page.refreshWait' : 'page.refreshHint'),
                 onClick: () => {
@@ -2717,9 +2787,8 @@ function QuickUsage() {
       children: [
         jsxs('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }, children: [
           jsx('strong', { style: { flex: 1, fontSize: 14 }, children: t('popup.title') }),
-          jsx('select', { 'aria-label': t('popup.displayMode'), value: mode, onChange: event => saveDisplayMode(event.target.value),
-            style: { color: text.primary, background: 'var(--ui-bg-primary)', border: '1px solid var(--ui-stroke-secondary)', borderRadius: 4, fontSize: 11 },
-            children: [jsx('option', { value: 'remaining', children: t('mode.remaining') }), jsx('option', { value: 'used', children: t('mode.used') })] }),
+          jsx(HeaderSelect, { label: t('popup.displayMode'), value: mode, onChange: saveDisplayMode,
+            options: [{ value: 'remaining', label: t('mode.remaining') }, { value: 'used', label: t('mode.used') }] }),
           jsx(SmallButton, { disabled: gateway !== 'open' || live.isFetching || coolingDown,
             title: t(coolingDown ? 'popup.refreshWait' : 'popup.refreshHint'),
             onClick: () => live.refetch(), children: live.isFetching ? t('popup.updating') : t('common.refresh') })
@@ -3013,7 +3082,8 @@ const desktopUpdater = createDesktopUpdater({
 });
 function Page() {
   return jsxs('div', {
-    style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 },
+    // The redesign paints routes over the kept chat: give the page the chat surface.
+    style: { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, background: 'var(--ui-chat-surface-background, transparent)' },
     children: [
       jsx('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden' }, children: jsx(PluginPageContent, {}) }),
       jsx(desktopUpdater.Panel, {})
@@ -3030,7 +3100,11 @@ export default {
     desktopUpdater.register(ctx);
     const onDispose = typeof ctx.onDispose === 'function' ? fn => ctx.onDispose(fn) : () => {}
     i18n = ctx.i18n && typeof ctx.i18n.register === 'function' && typeof ctx.i18n.t === 'function' ? ctx.i18n : null
-    if (i18n) i18n.register(LOCALES)
+    if (i18n) {
+      // Older Desktop builds take one argument and ignore the redesign layer.
+      const disposeStrings = i18n.register(LOCALES, { redesign: REDESIGN })
+      if (typeof disposeStrings === 'function') onDispose(disposeStrings)
+    }
     storage = ctx.storage || null
     os = ctx.os || null
     loadClocks()
