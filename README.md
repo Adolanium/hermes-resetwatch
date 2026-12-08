@@ -61,7 +61,7 @@ Want another live row? Open an issue. We can add it if that app or CLI already h
 
 ## Quick usage without leaving chat
 
-Choose **Status bar** in the page header to add a small chip to the bottom-right status bar. It shows the window with the least left. The **Status bar window** menu next to it can pin one window name instead, such as 5h or Weekly. If that window is not on screen, the chip goes back to the one with the least left. Click the chip for a popup with a meter per window, in **Remaining %** or **Used %**, with the same countdowns and local reset times as the page. Provider controls and manual clocks stay on the page.
+Choose **Status bar** in the page header to add a small chip to the bottom-right status bar (in the redesigned interface, the strip under the page). It shows the window with the least left. The **Status bar window** menu next to it can pin one window name instead, such as 5h or Weekly. If that window is not on screen, the chip goes back to the one with the least left. Click the chip for a popup with a meter per window, in **Remaining %** or **Used %**, with the same countdowns and local reset times as the page. Provider controls and manual clocks stay on the page.
 
 - It is off by default. Turning it off removes the chip and deletes its saved snapshot.
 - While the popup is closed, the chip shows the last check and calls no vendor. While it is open, it refreshes every 5 minutes, like the page.
@@ -110,7 +110,7 @@ On Windows:
 %LOCALAPPDATA%\hermes\desktop-plugins\resetwatch\
 ```
 
-Open Hermes and choose **Resetwatch** in the sidebar. If it is missing, use **Cmd+K** (**Ctrl+K** on Windows) then **Reload desktop plugins**. The desktop picks the files up within seconds and reloads on every save.
+Open Hermes and choose **Resetwatch** on the left rail (in the classic interface, in the sidebar). If it is missing, use **Cmd+K** (**Ctrl+K** on Windows) then **Reload desktop plugins**. The desktop picks the files up within seconds and reloads on every save.
 
 Copy both files. Live rows need `probe.py` for CLI and app logins Hermes does not OAuth itself.
 
@@ -191,6 +191,8 @@ const LOCALES = {
   }
 }
 ```
+
+The redesigned interface says agents, chats, and machines where the classic one says profiles, sessions, and gateways. `REDESIGN` holds the English strings that change, and Desktop applies it only in the redesign; classic reads `LOCALES` unchanged.
 
 Card text that comes from vendors or `probe.py`, such as plan names and "Usage unavailable", stays English for now, as does the self-updater panel. Desktop builds without plugin translations show English. After editing, run `python scripts/build_catalog.py` and the `test_i18n.cjs` commands above.
 
@@ -316,9 +318,9 @@ To install the package directly from the repository:
 hermes plugins install Adolanium/hermes-resetwatch/catalog
 ```
 
-Restart Hermes Desktop or rescan plugins, then enable the Desktop component in
-Capabilities > Plugins. This package adds no Agent tools, hooks, or middleware.
-It requires Hermes Desktop with combined-package support. On a remote backend,
+Restart Hermes Desktop or rescan plugins, then turn on **Resetwatch** in
+Hermes Market > Plugins (in the classic interface, Capabilities > Plugins). This package adds no Agent tools, hooks, or middleware.
+It requires Hermes 0.21.6 or later (`requires_hermes` in `catalog/plugin.yaml`). On a remote backend,
 the Desktop component must also be installed on the machine running the app.
 
 The existing root `plugin.js` remains the standalone distribution. Keep one

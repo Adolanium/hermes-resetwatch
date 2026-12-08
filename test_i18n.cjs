@@ -24,6 +24,7 @@ function resolve(bundle, key, args) {
 function load({ i18n = false } = {}) {
   const registered = []
   const bundles = {}
+  const layers = []
   const listeners = []
   let locale = 'en'
   let hookCalls = 0
@@ -44,13 +45,14 @@ function load({ i18n = false } = {}) {
     onDispose: () => {}
   }
   if (i18n) context.ctx.i18n = {
-    register: next => { Object.assign(bundles, next); return () => {} },
+    register: (next, options) => { Object.assign(bundles, next); layers.push(options); return () => {} },
     t,
     onLocaleChange: listener => { listeners.push(listener); return () => {} }
   }
   vm.runInContext('plugin.register(ctx)', context)
   return {
     bundles,
+    layers,
     hookCalls: () => hookCalls,
     run: code => vm.runInContext(code, context),
     label: id => registered.filter(row => row.id === id).at(-1).data.label,
@@ -135,6 +137,25 @@ test(`${file}: Desktop i18n translates components and labels, with English for m
   // Text built outside React follows the same language.
   app.bundles.zh.errors = { noPython: '找不到可用的 Python' }
   assert.equal(app.run(`pickProbeFailure([{ kind: 'no-python', message: 'x' }])`), '找不到可用的 Python')
+})
+
+test(`${file}: the redesign layer rewords only English keys, with the same shape`, () => {
+  const app = load({ i18n: true })
+  assert.equal(app.layers.length, 1)
+  const layer = app.layers[0].redesign
+  assert.deepEqual(Object.keys(layer), ['en'])
+  const walk = (en, other, prefix) => Object.entries(other).flatMap(([key, value]) => {
+    const name = prefix ? `${prefix}.${key}` : key
+    assert.ok(key in en, `${name} is not an English key`)
+    if (value && typeof value === 'object') return walk(en[key], value, name)
+    assert.equal(typeof value, typeof en[key], `${name} has the English type`)
+    if (typeof value === 'function') assert.equal(value.length, en[key].length, `${name} takes as many values as in English`)
+    const text = typeof value === 'function' ? value(...Array(value.length).fill('7')) : value
+    assert.doesNotMatch(text, /\b(profiles?|sessions?|gateway)\b/i, `${name} still says profile, session or gateway`)
+    return [name]
+  })
+  const keys = walk(app.bundles.en, layer.en, '')
+  assert.ok(keys.includes('page.gatewayChecked') && keys.includes('providers.hint'), keys.join(', '))
 })
 
 test('the Chinese bundles only carry English keys, with the same shape', () => {

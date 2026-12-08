@@ -44,6 +44,8 @@ def build(check=False):
         "name": name, "version": config["version"],
         "description": config["description"], "author": "Adolanium",
         "manifest_version": 1, "kind": "standalone",
+        # The catalog entry carries the same floor (catalog rule 14).
+        "requires_hermes": config["requires_hermes"],
         "provides_tools": [], "provides_hooks": [],
         "provides_middleware": [], "requires_env": [],
     }
