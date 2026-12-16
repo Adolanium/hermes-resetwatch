@@ -27,6 +27,20 @@ def usage_payload(*, allowed=True, limit_reached=False, reached_type="", used=12
 
 
 class CodexAccountTests(unittest.TestCase):
+    def test_window_labels_follow_the_reported_duration(self):
+        free = usage_payload()
+        free["plan_type"] = "free"
+        free["rate_limit"]["primary_window"]["limit_window_seconds"] = 30 * 86400
+        free["rate_limit"]["secondary_window"] = None
+        plus = usage_payload()
+        plus["rate_limit"]["secondary_window"] = {"used_percent": 2, "limit_window_seconds": 7 * 86400}
+
+        for source, probe in probes():
+            for payload, expected in ((free, ["30d"]), (plus, ["Session", "Weekly"])):
+                with self.subTest(source=source, plan=payload["plan_type"]):
+                    windows = probe._codex_windows_from_payload(payload)
+                    self.assertEqual([row["label"] for row in windows], expected)
+
     def test_rotated_tokens_for_one_account_produce_one_subscription(self):
         rows = [
             {"id": "login-1", "access_token": "token-a", "label": "first"},

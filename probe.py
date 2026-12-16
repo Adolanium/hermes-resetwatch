@@ -2455,6 +2455,9 @@ def _codex_window_label(window: dict, fallback: str) -> str:
     seconds = window.get("limit_window_seconds")
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds <= 0:
         return fallback
+    # Codex Free can report a single 30-day primary window.
+    if seconds > _CODEX_WEEKLY_SECONDS and seconds % 86400 == 0:
+        return f"{int(seconds // 86400)}d"
     return "Weekly" if seconds >= _CODEX_WEEKLY_SECONDS else "Session"
 
 
